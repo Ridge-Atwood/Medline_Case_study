@@ -90,6 +90,7 @@ df['NumSubstitutes'] = df['NumSubstitutes'].fillna(0)
 
 #%% Graph how often materials have substitutes
 
+# Unique materials
 df_unique = df.drop_duplicates(subset='ParentMaterialNumber', keep='first')
 
 # Split into valid vs not valid groups
@@ -100,26 +101,28 @@ df_unique_not_valid = df_unique[~df_unique['in_valid_unspsc']]
 bins = np.arange(-0.5, 11.5, 1)  # captures 0–10 correctly
 bin_labels = np.arange(0, 11, 1)  # x-axis labels
 
-# Compute histogram counts
-counts_valid, _ = np.histogram(df_unique_valid['NumSubstitutes'], bins=bins)
-counts_not_valid, _ = np.histogram(df_unique_not_valid['NumSubstitutes'], bins=bins)
+# Compute counts per bin for each group
+counts_valid = np.histogram(df_unique_valid['NumSubstitutes'], bins=bins)[0]
+counts_not_valid = np.histogram(df_unique_not_valid['NumSubstitutes'], bins=bins)[0]
 
-# Convert to percentages of total unique materials
-total_unique = len(df_unique)
-percent_valid = counts_valid / total_unique * 100
-percent_not_valid = counts_not_valid / total_unique * 100
+# Convert counts to percentages of total unique materials (combined)
+total_materials = len(df_unique)
+percent_valid_total = counts_valid / total_materials * 100
+percent_not_valid_total = counts_not_valid / total_materials * 100
 
 # Plot stacked bars
 plt.figure(figsize=(12, 6))
-plt.bar(bin_labels, percent_valid, width=0.8, label='High MBO UNSPSC', color='#1f77b4')
-plt.bar(bin_labels, percent_not_valid, width=0.8, bottom=percent_valid, label='Low MBO UNSPSC', color='#ff7f0e')
+bars_valid = plt.bar(bin_labels, percent_valid_total, width=0.8, label='High MBO UNSPSC', color='#1f77b4')
+bars_not_valid = plt.bar(bin_labels, percent_not_valid_total, width=0.8,
+                         bottom=percent_valid_total, label='Low MBO UNSPSC', color='#ff7f0e')
+
 
 plt.xticks(bin_labels)
-plt.xlabel('Number of Substitutes')
-plt.ylabel('Percentage of Unique Materials (%)')
-plt.title('Distribution of Number of Substitutes')
+plt.xlabel('Number of Substitutes per Material')
+plt.ylabel('Percentage of Total Materials (%)')
+plt.title('Distribution of Number of Substitutes (High vs Low MBO UNSPSC)')
 plt.legend()
-plt.ylim(0, 70)
+plt.ylim(0, 60)
 plt.tight_layout()
 plt.show()
 
@@ -149,7 +152,7 @@ summary_df = summary_df.sort_values(by='High MBO UNSPSC', ascending=False)
 ax = summary_df.plot(kind='bar', figsize=(10, 6))
 plt.ylabel('Percentage (%)')
 plt.title('Substitution Coverage: High vs Low MBO UNSPSC')
-plt.ylim(0, 75)
+plt.ylim(0, 60)
 plt.xticks(rotation=45, ha='right')
 plt.legend(title='Group')
 plt.tight_layout()
