@@ -88,10 +88,6 @@ df = df.merge(subs_counts, how='left', on='ParentMaterialNumber')
 # Fill NaN with 0 for items with no substitutes
 df['NumSubstitutes'] = df['NumSubstitutes'].fillna(0)
 
-#%% Filter df down to products that are competitors, relatively often MBO's, and low # substitutes.
-df = df[df['MedlineBrandInd'] != 'Medline Brand']
-df = df[df['in_valid_unspsc'] == True]
-df = df[df['NumSubstitutes'] < 5]
 #%% Graph how often materials have substitutes
 
 df_unique = df.drop_duplicates(subset='ParentMaterialNumber', keep='first')
@@ -158,6 +154,12 @@ plt.xticks(rotation=45, ha='right')
 plt.legend(title='Group')
 plt.tight_layout()
 plt.show()
+
+#%% Filter df down to products that are competitors, relatively often MBO's, and low # substitutes.
+df = df[df['MedlineBrandInd'] != 'Medline Brand']
+df = df[df['in_valid_unspsc'] == True]
+df = df[df['NumSubstitutes'] < 5]
+
 #%% Delete some df's for cleanup
 
 del df_sub
@@ -249,8 +251,89 @@ lag_cols = [f'{f}_lag{l}' for l in range(1, 9) for f in lag_features]
 
 df_merged[lag_cols] = df_merged[lag_cols].fillna(0)  # safe for regression
 
-
-
 df_view = df_merged.head()
+
+#%% 
+base_cols = [
+    'in_valid_unspsc',
+    'has_direct_cross',
+    'has_similar_cross',
+    'has_value_cross',
+    'has_class_of_trade_cross',
+    'has_any_substitute',
+    'NumSubstitutes',
+    'DirectOnlyIndicator',
+    'RefurbishedItemCode',
+    'SalesWeekNumber_sin'
+]
+
+target_col = 'BMO_indicator'
+
+df_model = df_merged.copy()
+df_model['WeekEndDate'] = pd.to_datetime(df_model['WeekEndDate'])
+
+# Last week = test
+last_week = df_model['WeekEndDate'].max()
+
+results = []
+#%%
+from sklearn.metrics import roc_curve, roc_auc_score
+from xgboost import XGBClassifier
+
+lag_windows = [(4, 5, 6, 7, 8, 9)]  # Example 6-week lags
+
+plt.figure(figsize=(8, 6))
+
+for window in lag_windows:
+    # Select all columns matching any of the lag numbers
+    lag_cols = [col for col in df_model.columns if any(col.endswith(f'_lag{lag}') for lag in window)]
+
+    model_df = df_model[base_cols + lag_cols + [target_col, 'WeekEndDate']].copy()
+    model_df = model_df.fillna(0)
+
+    train_df = model_df[model_df['WeekEndDate'] < last_week]
+    test_df  = model_df[model_df['WeekEndDate'] == last_week]
+
+    X_train = train_df.drop(columns=[target_col, 'WeekEndDate'])
+    y_train = train_df[target_col]
+
+    X_test = test_df.drop(columns=[target_col, 'WeekEndDate'])
+    y_test = test_df[target_col]
+
+    # Compute class imbalance weight
+    pos_weight = (y_train == 0).sum() / (y_train == 1).sum()
+
+    # Train XGBoost
+    model = XGBClassifier(
+        n_estimators=300,
+        max_depth=4,
+        learning_rate=0.05,
+        subsample=0.8,
+        colsample_bytree=0.8,
+        scale_pos_weight=pos_weight,
+        random_state=42,
+        eval_metric='logloss',
+        use_label_encoder=False
+    )
+    model.fit(X_train, y_train)
+
+    # Predict probabilities
+    y_prob = model.predict_proba(X_test)[:, 1]
+
+    # ROC curve
+    fpr, tpr, _ = roc_curve(y_test, y_prob)
+    auc_score = roc_auc_score(y_test, y_prob)
+    plt.plot(fpr, tpr, label=f"Relationship between FPR and TPR (AUC={auc_score:.3f})")
+
+# Diagonal line for random baseline
+plt.plot([0, 1], [0, 1], linestyle='--', color='gray')
+
+plt.xlabel("False Positive Rate - MBO's Correctly Identified")
+plt.ylabel("True Positive Rate - Non-MBO's Incorrectly Identified")
+plt.title("ROC Curve for 4 Week Lag Window")
+plt.legend()
+plt.grid(True)
+plt.tight_layout()
+plt.show()
 
 
