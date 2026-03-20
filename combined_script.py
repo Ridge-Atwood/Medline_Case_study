@@ -328,8 +328,8 @@ for window in lag_windows:
 # Diagonal line for random baseline
 plt.plot([0, 1], [0, 1], linestyle='--', color='gray')
 
-plt.xlabel("False Positive Rate - MBO's Correctly Identified")
-plt.ylabel("True Positive Rate - Non-MBO's Incorrectly Identified")
+plt.xlabel("False Positive Rate - Non-MBO's Incorrectly Identified")
+plt.ylabel("True Positive Rate - MBO's Correctly Identified")
 plt.title("ROC Curve for 4 Week Lag Window")
 plt.legend()
 plt.grid(True)
